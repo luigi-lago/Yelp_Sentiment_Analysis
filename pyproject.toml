@@ -8,10 +8,14 @@ readme = "README.md"
 [tool.poetry.dependencies]
 python = "^3.12"
 pandas = "^2.2.3"
+numpy = ">=1.26"
 fastparquet = "^2024.5.0"
 vadersentiment = "^3.3.2"
 pyarrow = "^17.0.0"
 prefect = "^3.0.3"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.0"
 
 
 [build-system]

@@ -1,97 +1,90 @@
 # Yelp - Análise de Sentimento
 
-Este projeto realiza uma análise de sentimentos nos dados de avaliações do Yelp. O objetivo é aplicar técnicas de Processamento de Linguagem Natural (NLP) para identificar o sentimento predominante (positivo, negativo ou neutro) nas avaliações dos clientes sobre os restaurantes. A solução usa processamento paralelo em blocos para lidar com grandes volumes de dados de forma eficiente e Prefect para orquestração dos fluxos de trabalho.
+Pipeline de dados que classifica o sentimento (positivo, negativo ou neutro) das avaliações do Yelp Open Dataset com o
+VADER. Ele converte os arquivos JSON brutos em Parquet, processa as avaliações em blocos e em paralelo e orquestra tudo
+com o Prefect. O objetivo era simular uma arquitetura de Big Data em ambiente local.
 
-## Estrutura do Projeto:
+Trabalho do MBA em Data Science & Advanced Analytics da Faculdade Impacta (set-out/2024). O pipeline, a classificação e a
+orquestração foram feitos por Luigi Lago. O painel em Power BI construído depois sobre os resultados foi feito por outro
+integrante do grupo e não está neste repositório.
 
-O projeto está organizado em três camadas principais que simulam um pipeline de dados típico em Big Data:
+## Arquitetura
 
-- **data/raw/**: Contém os arquivos JSON brutos.
+O pipeline tem três camadas de dados, como em uma arquitetura de Big Data:
 
-- **data/staging/**: Contém os arquivos Parquet após a conversão e pré-processamento.
-
-- **data/processed/**: Contém os resultados processados e consolidados.
-
-- **flows/**: Contém os fluxos Prefect para conversão e processamento de dados.
-
-- **my_project/**: Contém as funções principais de conversão, processamento e análise de sentimento.
+| Camada | Conteúdo |
+|---|---|
+| `data/raw/` | `business.json` e `review.json` originais do Yelp |
+| `data/staging/` | Parquet convertido em blocos de 100 mil avaliações |
+| `data/processed/` | Avaliações com escore e sentimento, arquivo consolidado e relatório de validação |
 
 ```bash
-yelp_sentiment_project/
-│
-├── data/
-│   ├── raw/                        # Dados originais em formato JSON
-│   ├── staging/                    # Dados convertidos e processados em Parquet
-│   ├── processed/                  # Dados finais processados
-│
+yelp_sentiment_analysis/
+├── data/{raw,staging,processed}/
 ├── flows/
-│   ├── convert_data_flow.py        # Fluxo de conversão de JSON para Parquet com Prefect
-│   ├── sentiment_analysis_flow.py  # Fluxo de análise de sentimentos e consolidação com Prefect
-│
+│   ├── convert_data_flow.py        # JSON -> Parquet (Prefect)
+│   └── sentiment_analysis_flow.py  # sentimento -> consolidação -> validação (Prefect)
 ├── my_project/
-│   ├── __init__.py                 # Facilita as importações dentro do pacote
-│   ├── data_processing.py          # Funções para conversão de JSON para Parquet e pré-processamento de dados
-│   └── sentiment_analysis.py       # Funções para análise de sentimento e consolidação dos resultados
-│
-└── README.md                       # Documentação do projeto
+│   ├── paths.py                    # caminhos das camadas, a partir da raiz do projeto
+│   ├── data_processing.py          # conversão e limpeza básica
+│   ├── sentiment_analysis.py       # VADER em paralelo e consolidação
+│   └── validation.py               # comparação do VADER com as estrelas do usuário
+└── tests/test_pipeline.py          # testes com dados sintéticos
 ```
 
-## Funcionalidades Principais:
+## Como executar
 
-- **Conversão de JSON para Parquet**: A conversão dos arquivos brutos do Yelp (JSON) para o formato Parquet otimiza o uso de memória e acelera as operações de leitura e escrita nos dados.
-
-- **Processamento em Blocos**: O processamento das avaliações do Yelp é realizado em blocos (chunks) para evitar o esgotamento da memória ao lidar com grandes volumes de dados.
-
-- **Análise de Sentimento**: Utilizando a biblioteca VADER, o projeto classifica as avaliações dos clientes em três categorias de sentimento: positivo, negativo e neutro.
-
-- **Orquestração com Prefect**: Prefect automatiza o fluxo de dados, garantindo que cada etapa do pipeline seja executada corretamente e na ordem adequada. Isso inclui a conversão de dados, análise de sentimento e a consolidação dos resultados finais.
-
-## Pré-requisitos:
-Certifique-se de que os arquivos **business.json** e **review.json** estão disponíveis na pasta ``data/raw/``. Esses arquivos podem ser baixados a partir do <https://www.yelp.com/dataset>.
-
-Instale as dependências do projeto:
+Baixe `business.json` e `review.json` em <https://www.yelp.com/dataset> (é preciso aceitar os termos de uso do Yelp) e
+coloque-os em `data/raw/`.
 
 ```bash
-pip install pandas pyarrow vaderSentiment prefect
-```
-
-## Como Executar:
-
-### 1. Converter os dados brutos para Parquet:
-
-Essa etapa converte os arquivos JSON brutos em Parquet, preparando os dados para o processamento posterior:
-
-```bash
+pip install pandas numpy pyarrow vaderSentiment prefect
 python flows/convert_data_flow.py
-```
-
-### 2. Executar a análise de sentimento e consolidar os resultados:
-
-Esse comando executa a análise de sentimento em blocos de dados, utilizando processamento paralelo, e consolida os resultados processados na pasta ``data/processed/``:
-
-```bash
 python flows/sentiment_analysis_flow.py
 ```
 
-### 3. Monitorar o Pipeline com Prefect Server:
+O segundo fluxo imprime quantas avaliações foram processadas e em quanto tempo. Ele também grava
+`data/processed/validation_report.json`, com a concordância entre o VADER e as estrelas.
 
-Se quiser monitorar o fluxo de trabalho em tempo real usando a interface do Prefect, inicie o servidor localmente:
+Para acompanhar a execução na interface do Prefect: `prefect server start`.
+
+## Validação do VADER
+
+O VADER classifica por léxico e não foi treinado nos dados do Yelp. Para saber o quanto ele acerta, o pipeline compara a
+classificação com a nota que o próprio usuário deu: 1-2 estrelas contam como negativo, 3 como neutro e 4-5 como positivo.
+O relatório traz:
+
+- acurácia;
+- F1 por classe e F1 macro;
+- matriz de confusão;
+- correlação de Spearman entre o escore `compound` e as estrelas.
+
+## Testes
 
 ```bash
-prefect server start
+pip install pytest
+python -m pytest -q
 ```
-## Customização:
 
-### Formato de saída:
-O formato de saída dos dados consolidados pode ser ajustado para **Parquet** ou **CSV**. Para isso, modifique o parâmetro ``output_format`` no código de consolidação dos resultados, dentro da função ``consolidate_results()``.
+Os testes usam um conjunto sintético pequeno. Eles cobrem os limiares de classificação, a preservação da caixa alta, o
+fluxo completo com blocos menores que o número de processos, a consolidação e a validação.
 
-## Observações:
+## Correções de dezembro de 2026
 
-- **Performance:** Certifique-se de que seu ambiente possui recursos suficientes para o processamento de grandes volumes de dados. O processamento em blocos ajuda a mitigar o uso excessivo de memória, mas grandes datasets ainda podem requerer algum tempo de processamento.
+| Problema na versão de 2024 | Correção |
+|---|---|
+| A consolidação chamava `.glob` em uma string e nunca rodava; o erro era engolido pelo `except` | Caminhos com `pathlib` e teste de ponta a ponta |
+| Todo erro era impresso e ignorado, então o Prefect marcava sucesso mesmo com falha | As funções levantam exceções e o Prefect registra a falha |
+| O texto ia para minúsculas antes do VADER, que usa a caixa alta como intensificador | O texto mantém a caixa original |
+| O analisador do VADER era recriado a cada avaliação | Um analisador por processo |
+| A divisão em pedaços quebrava quando um bloco tinha menos linhas que processos | Divisão por posições, sem passo zero |
+| Caminhos misturavam `data/` e `../data/` | Caminhos resolvidos a partir da raiz do projeto (`paths.py`) |
+| Não havia nenhuma medida de qualidade | Validação contra as estrelas e registro de volume e tempo |
 
-- **Paralelismo:** O projeto utiliza processamento paralelo para a aplicação da análise de sentimentos. Certifique-se de que sua máquina tem núcleos de CPU suficientes para tirar proveito desse paralelismo.
+## Limitações
 
-
-### Conclusão
-
-Este projeto foi desenvolvido com o objetivo de simular uma arquitetura de Big Data em um ambiente local, otimizando o processamento e a análise de grandes volumes de dados com um pipeline automatizado e eficiente. Utilizando Prefect para orquestração e paralelismo com processamento em blocos, a solução é escalável e pode ser adaptada para diferentes volumes de dados. O código está bem estruturado para facilitar a manutenção e o entendimento por outros desenvolvedores.
+- As estrelas são um rótulo aproximado: uma avaliação de 3 estrelas pode ter texto claramente positivo ou negativo.
+- O VADER foi feito para inglês e para textos curtos de redes sociais; em avaliações longas o escore `compound` tende a saturar perto de -1 ou 1, porque soma muitas palavras.
+- A classe neutra é a mais difícil para um classificador por léxico.
+- Este repositório não guarda os resultados da execução de 2024. Para ter volume, tempo e qualidade medidos, é preciso
+  rodar os dois fluxos de novo.
